@@ -201,6 +201,198 @@ theorem IsEulerBrick.nine_and_three_dvd {a b c : ℕ+} (h : IsEulerBrick a b c) 
   have h3 := h.three_dvd
   omega
 
+/- Adapted from [PerfectCuboid Nine.lean and Sixteen.lean](https://github.com/AtmanInfinity/PerfectCuboid/tree/58ea256a7cde124e466df59245f7940d5d6d5869/lean/PerfectCuboid),
+licensed under Apache-2.0. -/
+namespace FollowupHelpers
+
+-- These private lemmas support the public statements below.
+set_option linter.style.ams_attribute false
+set_option linter.style.category_attribute false
+
+private def CoreEulerBrick (a b c d e f : ℕ) : Prop :=
+  0 < a ∧ 0 < b ∧ 0 < c ∧ a^2 + b^2 = d^2 ∧ a^2 + c^2 = e^2 ∧ b^2 + c^2 = f^2
+
+private theorem sq_mod3 (n : Nat) : ((n^2) % 3 = 0 ∨ (n^2) % 3 = 1) := by
+  rw [Nat.pow_mod]
+  have key : ∀ m, m < 3 → ((m^2) % 3 = 0 ∨ (m^2) % 3 = 1) := by decide
+  exact key _ (Nat.mod_lt _ (by decide))
+
+private theorem sq_zero_mod3 (n : Nat) (h : n^2 % 3 = 0) : 3 ∣ n := by
+  rw [Nat.pow_mod] at h
+  have key : ∀ m, m < 3 → m^2 % 3 = 0 → m = 0 := by decide
+  exact Nat.dvd_of_mod_eq_zero (key _ (Nat.mod_lt _ (by decide)) h)
+
+private theorem pyth_three {x y z : Nat} (h : x^2 + y^2 = z^2) : 3 ∣ x ∨ 3 ∣ y := by
+  have hx : x^2 % 3 = (x % 3)^2 % 3 := Nat.pow_mod x 2 3
+  have hy : y^2 % 3 = (y % 3)^2 % 3 := Nat.pow_mod y 2 3
+  have hz := sq_mod3 z
+  have key : ∀ u v : Fin 3, ((u.val^2 + v.val^2) % 3 = 0 ∨ (u.val^2 + v.val^2) % 3 = 1) →
+      u.val = 0 ∨ v.val = 0 := by decide
+  have k := key ⟨x % 3, Nat.mod_lt _ (by decide)⟩ ⟨y % 3, Nat.mod_lt _ (by decide)⟩
+    (by simp only; omega)
+  simp only at k
+  rcases k with k | k
+  · exact Or.inl (Nat.dvd_of_mod_eq_zero k)
+  · exact Or.inr (Nat.dvd_of_mod_eq_zero k)
+
+private theorem three_three {b c f : Nat} (hb : 3 ∣ b) (hc : 3 ∣ c) (h : b^2 + c^2 = f^2) :
+    9 ∣ b ∨ 9 ∣ c := by
+  obtain ⟨p, rfl⟩ := hb
+  obtain ⟨q, rfl⟩ := hc
+  simp only [Nat.mul_pow, Nat.reducePow] at h
+  have hf : 3 ∣ f := sq_zero_mod3 f (by omega)
+  obtain ⟨r, rfl⟩ := hf
+  simp only [Nat.mul_pow, Nat.reducePow] at h
+  have h' : p^2 + q^2 = r^2 := by omega
+  rcases pyth_three h' with ⟨s, rfl⟩ | ⟨s, rfl⟩
+  · exact Or.inl ⟨s, by omega⟩
+  · exact Or.inr ⟨s, by omega⟩
+
+/-- Every Euler brick has an edge divisible by 9 (space diagonal not used). -/
+
+private theorem sq_mod16 (n : Nat) :
+    n^2 % 16 = 0 ∨ n^2 % 16 = 1 ∨ n^2 % 16 = 4 ∨ n^2 % 16 = 9 := by
+  rw [Nat.pow_mod]
+  have key : ∀ m, m < 16 →
+      (m^2 % 16 = 0 ∨ m^2 % 16 = 1 ∨ m^2 % 16 = 4 ∨ m^2 % 16 = 9) := by decide
+  exact key _ (Nat.mod_lt _ (by decide))
+
+/-- step 4: one leg of any Pythagorean triple is divisible by 4 (local form) -/
+private theorem local_pyth4 : ∀ x y : Fin 16,
+    ((x.val^2 + y.val^2) % 16 = 0 ∨ (x.val^2 + y.val^2) % 16 = 1 ∨
+     (x.val^2 + y.val^2) % 16 = 4 ∨ (x.val^2 + y.val^2) % 16 = 9) →
+    x.val % 4 = 0 ∨ y.val % 4 = 0 := by
+  decide
+
+private theorem pyth_four {x y z : Nat} (h : x^2 + y^2 = z^2) : 4 ∣ x ∨ 4 ∣ y := by
+  have hx : x^2 % 16 = (x % 16)^2 % 16 := Nat.pow_mod x 2 16
+  have hy : y^2 % 16 = (y % 16)^2 % 16 := Nat.pow_mod y 2 16
+  have r : ((x % 16)^2 + (y % 16)^2) % 16 = z^2 % 16 := by omega
+  have k := local_pyth4 ⟨x % 16, Nat.mod_lt _ (by decide)⟩ ⟨y % 16, Nat.mod_lt _ (by decide)⟩
+    (by simp only; rw [r]; exact sq_mod16 z)
+  simp only at k
+  rcases k with k | k
+  · exact Or.inl (Nat.dvd_of_mod_eq_zero (by omega))
+  · exact Or.inr (Nat.dvd_of_mod_eq_zero (by omega))
+
+/-- step 2: an odd leg forces the other leg to be divisible by 4 (local form) -/
+private theorem local_odd_leg : ∀ x y : Fin 16, x.val % 2 = 1 →
+    ((x.val^2 + y.val^2) % 16 = 0 ∨ (x.val^2 + y.val^2) % 16 = 1 ∨
+     (x.val^2 + y.val^2) % 16 = 4 ∨ (x.val^2 + y.val^2) % 16 = 9) →
+    y.val % 4 = 0 := by
+  decide
+
+private theorem odd_leg_four {x y z : Nat} (hx : x % 2 = 1) (h : x^2 + y^2 = z^2) : 4 ∣ y := by
+  have ex : x^2 % 16 = (x % 16)^2 % 16 := Nat.pow_mod x 2 16
+  have ey : y^2 % 16 = (y % 16)^2 % 16 := Nat.pow_mod y 2 16
+  have r : ((x % 16)^2 + (y % 16)^2) % 16 = z^2 % 16 := by omega
+  have k := local_odd_leg ⟨x % 16, Nat.mod_lt _ (by decide)⟩ ⟨y % 16, Nat.mod_lt _ (by decide)⟩
+    (by simp only; omega) (by simp only; rw [r]; exact sq_mod16 z)
+  simp only at k
+  exact Nat.dvd_of_mod_eq_zero (by omega)
+
+private theorem sq_zero16_four (n : Nat) (h : n^2 % 16 = 0) : 4 ∣ n := by
+  rw [Nat.pow_mod] at h
+  have key : ∀ m, m < 16 → m^2 % 16 = 0 → m % 4 = 0 := by decide
+  have := key _ (Nat.mod_lt _ (by decide)) h
+  exact Nat.dvd_of_mod_eq_zero (by omega)
+
+/-- step 3 + 4 -/
+private theorem four_four {b c f : Nat} (hb : 4 ∣ b) (hc : 4 ∣ c) (h : b^2 + c^2 = f^2) :
+    16 ∣ b ∨ 16 ∣ c := by
+  obtain ⟨p, rfl⟩ := hb
+  obtain ⟨q, rfl⟩ := hc
+  simp only [Nat.mul_pow, Nat.reducePow] at h
+  have hf : 4 ∣ f := sq_zero16_four f (by omega)
+  obtain ⟨r, rfl⟩ := hf
+  simp only [Nat.mul_pow, Nat.reducePow] at h
+  have h' : p^2 + q^2 = r^2 := by omega
+  rcases pyth_four h' with ⟨s, rfl⟩ | ⟨s, rfl⟩
+  · exact Or.inl ⟨s, by omega⟩
+  · exact Or.inr ⟨s, by omega⟩
+
+private theorem sixteen_of_not_all_even {a b c d e f : Nat}
+    (h : CoreEulerBrick a b c d e f) (hnot : ¬ (2 ∣ a ∧ 2 ∣ b ∧ 2 ∣ c)) :
+    16 ∣ a ∨ 16 ∣ b ∨ 16 ∣ c := by
+  obtain ⟨-, -, -, h1, h2, h3⟩ := h
+  rcases Nat.mod_two_eq_zero_or_one a with ha | ha
+  · rcases Nat.mod_two_eq_zero_or_one b with hb | hb
+    · have hc : c % 2 = 1 := by
+        rcases Nat.mod_two_eq_zero_or_one c with hc | hc
+        · exact absurd ⟨Nat.dvd_of_mod_eq_zero ha, Nat.dvd_of_mod_eq_zero hb,
+            Nat.dvd_of_mod_eq_zero hc⟩ hnot
+        · exact hc
+      have h4a := odd_leg_four (y := a) hc (by omega : c^2 + a^2 = e^2)
+      have h4b := odd_leg_four (y := b) hc (by omega : c^2 + b^2 = f^2)
+      rcases four_four h4a h4b h1 with k | k
+      · exact Or.inl k
+      · exact Or.inr (Or.inl k)
+    · have h4a := odd_leg_four (y := a) hb (by omega : b^2 + a^2 = d^2)
+      have h4c := odd_leg_four hb h3
+      rcases four_four h4a h4c h2 with k | k
+      · exact Or.inl k
+      · exact Or.inr (Or.inr k)
+  · have h4b := odd_leg_four ha h1
+    have h4c := odd_leg_four ha h2
+    rcases four_four h4b h4c h3 with k | k
+    · exact Or.inr (Or.inl k)
+    · exact Or.inr (Or.inr k)
+
+
+private theorem sixteen_all {a b c d e f : Nat}
+    (h : CoreEulerBrick a b c d e f) : 16 ∣ a ∨ 16 ∣ b ∨ 16 ∣ c := by
+  induction a using Nat.strong_induction_on generalizing b c d e f with
+  | ind a ih =>
+    by_cases he : 2 ∣ a ∧ 2 ∣ b ∧ 2 ∣ c
+    · obtain ⟨⟨x, hx⟩, ⟨y, hy⟩, ⟨z, hz⟩⟩ := he
+      obtain ⟨ha, hb, hc, hd, he, hf⟩ := h
+      have hd2 : 2 ∣ d^2 := by
+        rw [← hd, hx, hy]; simp only [mul_pow, ← mul_add]
+        exact dvd_mul_of_dvd_left (by decide : 2 ∣ 2^2) _
+      have he2 : 2 ∣ e^2 := by
+        rw [← he, hx, hz]; simp only [mul_pow, ← mul_add]
+        exact dvd_mul_of_dvd_left (by decide : 2 ∣ 2^2) _
+      have hf2 : 2 ∣ f^2 := by
+        rw [← hf, hy, hz]; simp only [mul_pow, ← mul_add]
+        exact dvd_mul_of_dvd_left (by decide : 2 ∣ 2^2) _
+      obtain ⟨u, hu⟩ := Nat.prime_two.dvd_of_dvd_pow hd2
+      obtain ⟨v, hv⟩ := Nat.prime_two.dvd_of_dvd_pow he2
+      obtain ⟨w, hw⟩ := Nat.prime_two.dvd_of_dvd_pow hf2
+      have hsmall : CoreEulerBrick x y z u v w := by
+        unfold CoreEulerBrick
+        have h1 : x^2 + y^2 = u^2 := by
+          rw [hx, hy, hu] at hd
+          simp only [mul_pow] at hd
+          omega
+        have h2 : x^2 + z^2 = v^2 := by
+          rw [hx, hz, hv] at he
+          simp only [mul_pow] at he
+          omega
+        have h3 : y^2 + z^2 = w^2 := by
+          rw [hy, hz, hw] at hf
+          simp only [mul_pow] at hf
+          omega
+        exact ⟨by omega, by omega, by omega, h1, h2, h3⟩
+      rcases ih x (by omega) hsmall with k | k | k
+      · exact Or.inl (by rw [hx]; exact dvd_mul_of_dvd_right k _)
+      · exact Or.inr (Or.inl (by rw [hy]; exact dvd_mul_of_dvd_right k _))
+      · exact Or.inr (Or.inr (by rw [hz]; exact dvd_mul_of_dvd_right k _))
+    · exact sixteen_of_not_all_even h he
+
+end FollowupHelpers
+
+/-- At least one edge of an Euler brick is divisible by $16$. [Pl17] states this for perfect
+cuboids; the space diagonal is not needed. -/
+@[category textbook, AMS 11]
+theorem IsEulerBrick.sixteen_dvd {a b c : ℕ+} (h : IsEulerBrick a b c) :
+    16 ∣ (a : ℕ) ∨ 16 ∣ (b : ℕ) ∨ 16 ∣ (c : ℕ) := by
+  obtain ⟨d, hd⟩ := h.1.map PNat.coeMonoidHom
+  obtain ⟨e, he⟩ := h.2.1.map PNat.coeMonoidHom
+  obtain ⟨f, hf⟩ := h.2.2.map PNat.coeMonoidHom
+  exact FollowupHelpers.sixteen_all
+    ⟨a.2, b.2, c.2, by simpa [pow_two] using hd,
+      by simpa [pow_two] using he, by simpa [pow_two] using hf⟩
+
 set_option synthInstance.maxSize 512 in
 /-- At least one edge of a perfect cuboid is divisible by $7$ [Kr45]. -/
 @[category textbook, AMS 11]
